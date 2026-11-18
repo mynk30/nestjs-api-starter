@@ -9,7 +9,7 @@ import { LoggingInterceptor } from './common/interceptors/logging/logging.interc
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { clientConfig } from './config/client.config';
-import { ValidationPipe } from '@nestjs/common';
+import { ConsoleLogger, ValidationPipe } from '@nestjs/common';
 import fastifyCookie from '@fastify/cookie';
 
 async function bootstrap() {
@@ -27,14 +27,17 @@ async function bootstrap() {
       };
 
   const port = process.env.PORT || 3000;
-  console.log('PORT : ', port);
+  console.log('STARTING NEST JS APP ON PORT : ', port);
 
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter({
       logger: logger,
-      disableRequestLogging: true,
-    }),
+    }), {
+      logger: new ConsoleLogger({
+        colors: false
+      })
+    }
   );
 
   await app.register(fastifyCookie as any);
