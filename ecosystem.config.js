@@ -73,9 +73,7 @@ module.exports = {
             autorestart: true,
 
             // Logging configuration
-            log_file: isProduction
-                ? './logs/prod.log'
-                : './logs/dev.log',
+            log_file: './pm2.log',
 
             merge_logs: true,
             time: isProduction,

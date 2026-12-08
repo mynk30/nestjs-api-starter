@@ -49,8 +49,7 @@ export class AuthService {
       password: hashedPassword,
     });
 
-    const customerObj = customer.toObject();
-    delete customerObj.password;
+    const { password: _pw, ...customerObj } = customer.toObject();
     return customerObj;
   }
 
@@ -77,9 +76,7 @@ export class AuthService {
     customer.refreshToken = refreshToken;
     await customer.save();
 
-    const customerObj = customer.toObject();
-    delete customerObj.password;
-    delete customerObj.refreshToken;
+    const { password: _pw, refreshToken: _rt, ...customerObj } = customer.toObject();
 
     return {
       accessToken,
@@ -104,8 +101,7 @@ export class AuthService {
       password: hashedPassword,
     });
 
-    const adminObj = admin.toObject();
-    delete adminObj.password;
+    const { password: _pw, ...adminObj } = admin.toObject();
     return adminObj;
   }
 
@@ -128,13 +124,11 @@ export class AuthService {
     };
     const { accessToken, refreshToken } = await this.generateTokens(payload);
 
-    // Store refresh token in DB
-    admin.refreshToken = refreshToken;
+    // Store hashed refresh token in DB (Admin schema uses refreshTokenHash)
+    admin.refreshTokenHash = await bcrypt.hash(refreshToken, 10);
     await admin.save();
 
-    const adminObj = admin.toObject();
-    delete adminObj.password;
-    delete adminObj.refreshToken;
+    const { password: _pw, refreshTokenHash: _rth, ...adminObj } = admin.toObject();
 
     return {
       accessToken,
@@ -163,11 +157,18 @@ export class AuthService {
       if (!user) throw new UnauthorizedException('User not found');
 
       // 3. Validate token match
-      if (user.refreshToken !== providedToken) {
+      let tokenValid = false;
+      if (payload.type === 'customer') {
+        tokenValid = user.refreshToken === providedToken;
+      } else {
+        // Admin stores a bcrypt hash of the refresh token
+        tokenValid = user.refreshTokenHash
+          ? await bcrypt.compare(providedToken, user.refreshTokenHash)
+          : false;
+      }
+      if (!tokenValid) {
         throw new UnauthorizedException('Invalid refresh token');
       }
-
-      console.log('THIW IS THE USER: ', user);
 
       // 4. Generate new access token
       const newPayload: JwtPayload = {
@@ -199,8 +200,21 @@ export class AuthService {
         user = await this.adminsService.findByEmail(payload.email);
       }
 
-      if (user && user.refreshToken === providedToken) {
-        user.refreshToken = null;
+      let tokenValid = false;
+      if (payload.type === 'customer') {
+        tokenValid = user?.refreshToken === providedToken;
+      } else {
+        tokenValid = user?.refreshTokenHash
+          ? await bcrypt.compare(providedToken, user.refreshTokenHash)
+          : false;
+      }
+
+      if (user && tokenValid) {
+        if (payload.type === 'customer') {
+          user.refreshToken = null;
+        } else {
+          user.refreshTokenHash = null;
+        }
         await user.save();
       }
 
